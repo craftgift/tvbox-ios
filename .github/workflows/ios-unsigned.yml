@@ -9,13 +9,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-unsigned-${{ github.ref }}
+  group: ios-unsigned-intel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: iPhone and iPad · Release
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 75
     defaults:
       run:

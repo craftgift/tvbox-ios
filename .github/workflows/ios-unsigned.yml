@@ -1,0 +1,88 @@
+name: iOS unsigned IPA
+
+on:
+  push:
+    branches: [ios-unsigned]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: iPhone and iPad · Release
+    runs-on: macos-26
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: client
+        shell: bash
+    env:
+      EXPO_NO_TELEMETRY: "1"
+      COCOAPODS_DISABLE_STATS: "true"
+      WORKER_URL: ""
+      VERSION_NAME: "1.2.3"
+      VERSION_CODE: "10203"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install locked dependencies
+        run: |
+          xcodebuild -version
+          pod --version
+          npm ci --no-audit --no-fund
+
+      - name: Download and verify MPVKit
+        run: |
+          # A transient transfer failure should not cause a build without mpv.
+          bash modules/mpv/ios/fetch-mpvkit.sh || {
+            sleep 10
+            bash modules/mpv/ios/fetch-mpvkit.sh
+          }
+          test -d modules/mpv/ios/Frameworks/Libmpv.xcframework
+
+      - name: Generate iOS project and install pods
+        run: |
+          unset EXPO_TV
+          ./node_modules/.bin/expo prebuild --platform ios --no-install --skip-dependency-update react-native,react
+          cd ios
+          pod install || pod install --repo-update
+
+      - name: Archive for physical devices without signing
+        run: bash scripts/ios-unsigned.sh
+
+      - name: Check IPA contents and calculate SHA-256
+        run: |
+          python3 scripts/verify-ipa.py "dist/TVBox-iOS-$VERSION_NAME-unsigned.ipa" "$VERSION_NAME" "$VERSION_CODE"
+          cd dist
+          shasum -a 256 TVBox-*.ipa | tee SHA256SUMS
+          {
+            echo '### iPhone and iPad · unsigned'
+            echo "Source: `$GITHUB_SHA`"
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save unsigned IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TVBox-iOS-${{ env.VERSION_NAME }}-unsigned
+          path: |
+            client/dist/TVBox-iOS-*-unsigned.ipa
+            client/dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

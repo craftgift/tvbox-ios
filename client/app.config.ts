@@ -37,6 +37,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     orientation: 'default',
     ios: {
       bundleIdentifier: APP_ID,
+      supportsTablet: true,
       // iOS only: Android uses assets/android-res (plugins/withAndroidLauncherAssets.js).
       icon: './assets/icon.png',
       buildNumber: String(versionCode),
